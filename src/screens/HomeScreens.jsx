@@ -672,13 +672,13 @@ export function ModeSelectionScreen({ onSinglePlayer, onBack, pvp }) {
   const modeCards = [
     {
       id:"pvp",
-      title:"PvP Match",
-      body:"Onchain commit-reveal matchmaking. Local rooms are disabled.",
+      title:"Head to Head",
+      body:"Play another club with commit-reveal turns recorded onchain.",
       enabled:true,
       icon:"pvp",
       accent:"#54e871",
-      status:"ONCHAIN ONLY",
-      meta:["COMMIT", "REVEAL", "TORII INDEXED"],
+      status:"P2P · ONCHAIN",
+      meta:["TWO CLUBS", "COMMIT + REVEAL"],
       action:() => setPvpOpen(true),
     },
     {
@@ -688,19 +688,20 @@ export function ModeSelectionScreen({ onSinglePlayer, onBack, pvp }) {
       enabled:true,
       icon:"ai",
       accent:"#38bdf8",
-      status:"FAST SOLO RUN",
-      meta:["15S PACING", "CPU RIVAL", "RANK PUSH"],
+      status:"SOLO · AVAILABLE NOW",
+      meta:["CPU RIVAL", "FULL MATCH"],
+      recommended:true,
       action:onSinglePlayer,
     },
     {
       id:"spectator",
       title:"Spectator",
-      body:"Watch other users play when live rooms open.",
+      body:"Watch live rooms, learn patterns, and follow the best reads.",
       enabled:false,
       icon:"spectator",
       accent:"#facc15",
       status:"COMING SOON",
-      meta:["LIVE ROOMS", "SCOUT READS", "REPLAYS"],
+      meta:["LIVE ROOMS", "REPLAYS"],
     },
   ];
 
@@ -710,30 +711,37 @@ export function ModeSelectionScreen({ onSinglePlayer, onBack, pvp }) {
         <ScreenBackButton onClick={onBack} />
 
         <section className="mode-select__stage" aria-label="Kick off modes">
-          {modeCards.map((mode, index) => {
-            const positionClass = index === 0 ? "is-left" : index === 1 ? "is-active" : "is-right";
+          <header className="mode-select__intro">
+            <span>KICK OFF</span>
+            <h1>Choose your match.</h1>
+            <p>Every mode starts with a read. Pick the way you want to play.</p>
+          </header>
+          {modeCards.map((mode) => {
             return (
             <button
               key={mode.id}
               type="button"
+              disabled={!mode.enabled}
               onClick={() => {
                 if (!mode.enabled) return;
                 mode.action?.();
 	              }}
-	              className={`mode-choice ${positionClass} ${mode.enabled ? "" : "is-disabled"}`}
+	              className={`mode-choice ${mode.recommended ? "is-recommended" : ""} ${mode.enabled ? "" : "is-disabled"}`}
 	              style={{ "--mode-accent": mode.accent }}
 	            >
-	              <span className="mode-choice__scan" aria-hidden="true" />
-	              <span className={`mode-choice__icon mode-choice__icon--${mode.icon}`} aria-hidden="true" />
+	              <div className="mode-choice__top">
+	                <span className={`mode-choice__icon mode-choice__icon--${mode.icon}`} aria-hidden="true" />
+	                {mode.recommended && <span className="mode-choice__recommended">RECOMMENDED</span>}
+	              </div>
 	              <div className="mode-choice__copy">
 	                <span>{mode.status}</span>
 	                <strong>{mode.title}</strong>
 	                <p>{mode.body}</p>
 	              </div>
-	              <div className="mode-choice__meta" aria-hidden="true">
+	              <div className="mode-choice__meta">
 	                {mode.meta.map((item) => <span key={item}>{item}</span>)}
 	              </div>
-	              <b>{mode.enabled ? "SELECT" : "LOCKED"}</b>
+	              <b>{mode.enabled ? "PLAY MODE" : "COMING SOON"}</b>
 	            </button>
             );
           })}

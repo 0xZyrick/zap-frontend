@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { ranked } from "../game/gameState.js";
 import { TIERS } from "../game/constants.js";
-import { getGlobalLeaderboard } from "../lib/calls.js";
 import { ClubhouseHeader, ScreenBackButton } from "./HomeScreens.jsx";
 import "./leaderboard.css";
 
@@ -44,22 +43,11 @@ function crestSrc(name) {
 
 export function Leaderboard({ S, LB, onHome, onMissions, onTeam }) {
   const [activeTab, setActiveTab] = useState("GLOBAL");
-  const [globalRows, setGlobalRows] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [source, setSource] = useState("local");
+  const [globalRows] = useState([]);
+  const [loading] = useState(false);
+  const [source] = useState("local");
   const clubName = clubNameFromState(S);
   const playerWallet = String(S?.wallet || "").toLowerCase();
-
-  useEffect(() => {
-    let cancelled = false;
-    getGlobalLeaderboard(100).then((rows) => {
-      if (cancelled) return;
-      setGlobalRows(rows);
-      setSource(rows.length ? "global" : "local");
-      setLoading(false);
-    });
-    return () => { cancelled = true; };
-  }, []);
 
   const table = useMemo(() => {
     const localRows = ranked(S, LB).map((entry) => ({
@@ -136,7 +124,7 @@ export function Leaderboard({ S, LB, onHome, onMissions, onTeam }) {
       </nav>
 
       <div className="zap-leaderboard__meta">
-        <span>{source === "global" ? "TORII GLOBAL" : "LOCAL FALLBACK"}</span>
+        <span>{source === "global" ? "GLOBAL CACHE" : "LOCAL STANDINGS"}</span>
         <span>{loading ? "Refreshing standings..." : "Sorted by REP, wins, then losses"}</span>
       </div>
 

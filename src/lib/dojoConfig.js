@@ -3,10 +3,7 @@ import manifestSepolia from "./manifest_sepolia.json";
 
 const env = import.meta.env || {};
 const rawRpcUrl = env.VITE_STARKNET_RPC_URL || "";
-const rawToriiUrl = env.VITE_TORII_URL || "";
-const deprecatedZapKatana =
-  rawRpcUrl.includes("/x/zapfc/katana") ||
-  rawToriiUrl.includes("/x/zapfc/torii");
+const deprecatedZapKatana = rawRpcUrl.includes("/x/zapfc/katana");
 const rawChainProfile = (env.VITE_CHAIN_PROFILE || env.VITE_CHAIN || "sepolia").toLowerCase();
 const rawDojoProfile = (env.VITE_DOJO_PROFILE || env.VITE_NETWORK || "").toLowerCase();
 const wantsCartridge = env.VITE_USE_CARTRIDGE
@@ -75,17 +72,9 @@ export const RPC_URL = normalizeRpcUrl(forceSepolia ? CARTRIDGE_SEPOLIA_RPC : en
     ? CARTRIDGE_SEPOLIA_RPC
     : "http://localhost:5050"
 ));
-export const TORII_URL = forceSepolia ? "https://api.cartridge.gg/x/starknet/sepolia/torii" : env.VITE_TORII_URL || (
-  isSepolia
-    ? "https://api.cartridge.gg/x/starknet/sepolia/torii"
-    : "http://localhost:8080"
-);
 export const USE_CARTRIDGE = env.VITE_USE_CARTRIDGE
   ? env.VITE_USE_CARTRIDGE === "true"
   : !isLocalProfile || isSepolia;
-export const USE_DEV_RESOLVE = env.VITE_USE_DEV_RESOLVE
-  ? env.VITE_USE_DEV_RESOLVE === "true"
-  : !isSepolia;
 
 const GAME_ACTIONS_ADDRESS   = requireAddress("zapfc-game_actions");
 const MARKET_ACTIONS_ADDRESS = requireAddress("zapfc-market_actions");

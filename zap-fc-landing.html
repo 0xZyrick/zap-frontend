@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ZAP FC — Read the moment.</title>
+<!-- swap favicon href for your real icon file -->
+<link rel="icon" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #0B140D;
+    --panel: #101C13;
+    --ph: #182A1B;
+    --ph-deep: #132215;
+    --ink: #EDEFEC;
+    --ink-dim: #9AA39C;
+    --ink-dimmer: #6B746D;
+    --flare: #4ADE80;
+    --flare-fill: rgba(74,222,128,0.14);
+    --accent: #F6B93B;
+    --accent-fill: rgba(246,185,59,0.16);
+    --r-lg: 32px;
+    --r-md: 22px;
+    --r-sm: 14px;
+    --pad: 72px;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{
+    background:#0B140D;
+    color:var(--ink);
+    font-family:'Inter',sans-serif;
+    -webkit-font-smoothing:antialiased;
+    overflow-x:hidden;
+    position:relative;
+  }
+  ::selection{background:var(--flare);color:#0A0E0C;}
+  .display{font-family:'Anton',sans-serif;font-weight:400;text-transform:uppercase;letter-spacing:0.01em;}
+  .mono{font-family:'Space Mono',monospace;}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 24px;}
+  a{color:inherit;text-decoration:none;}
+  img{display:block;max-width:100%;}
+
+  /* ---------- VISIBLE AMBIENT MOTION ---------- */
+  .field-glow{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;}
+  .field-glow .orb{
+    position:absolute;border-radius:50%;
+    background:radial-gradient(circle at 35% 35%, rgba(74,222,128,0.9) 0%, rgba(74,222,128,0.25) 45%, rgba(74,222,128,0) 72%);
+    opacity:0.5;
+  }
+  .field-glow .orb.amber{
+    background:radial-gradient(circle at 35% 35%, rgba(246,185,59,0.9) 0%, rgba(246,185,59,0.25) 45%, rgba(246,185,59,0) 72%);
+  }
+  .field-glow .orb.o1{width:260px;height:260px;top:6%;left:6%;animation:floatA 14s ease-in-out infinite;}
+  .field-glow .orb.o2{width:160px;height:160px;top:22%;right:10%;animation:floatB 11s ease-in-out infinite;}
+  .field-glow .orb.o3{width:340px;height:340px;bottom:8%;left:-4%;animation:floatC 18s ease-in-out infinite;}
+  .field-glow .orb.o4{width:200px;height:200px;bottom:30%;right:6%;animation:floatA 16s ease-in-out infinite reverse;}
+  .field-glow .orb.o5{width:120px;height:120px;top:55%;left:45%;animation:floatB 9s ease-in-out infinite;}
+  @keyframes floatA{0%,100%{transform:translate(0,0) scale(1);}50%{transform:translate(60px,90px) scale(1.2);}}
+  @keyframes floatB{0%,100%{transform:translate(0,0) scale(1);}50%{transform:translate(-70px,50px) scale(0.85);}}
+  @keyframes floatC{0%,100%{transform:translate(0,0) scale(1);}50%{transform:translate(80px,-60px) scale(1.1);}}
+  .field-glow .stripe{
+    position:absolute;background:var(--flare);opacity:0.05;
+    transform:rotate(-18deg);
+  }
+  .field-glow .stripe.s1{width:160%;height:60px;top:12%;left:-30%;}
+  .field-glow .stripe.s2{width:160%;height:36px;bottom:18%;left:-30%;transform:rotate(-18deg) translateX(120px);}
+  body > *:not(.field-glow){position:relative;z-index:1;}
+
+  /* ---------- MARQUEE TICKER ---------- */
+  .ticker{
+    background:var(--accent);color:#241a08;
+    overflow:hidden;white-space:nowrap;
+    padding:10px 0;
+  }
+  .ticker-track{display:inline-flex;animation:tickerScroll 22s linear infinite;}
+  .ticker-track span{
+    display:inline-flex;align-items:center;gap:10px;
+    font-family:'Space Mono',monospace;font-weight:700;font-size:13px;
+    letter-spacing:0.04em;text-transform:uppercase;
+    padding:0 28px;
+  }
+  .ticker-track span::after{content:"●";font-size:8px;margin-left:28px;opacity:0.5;}
+  @keyframes tickerScroll{0%{transform:translateX(0);}100%{transform:translateX(-50%);}}
+
+  /* ---------- IMAGE / PLACEHOLDER MEDIA ---------- */
+  .ph{
+    background:var(--ph);
+    border-radius:var(--r-lg);
+    width:100%;
+    overflow:hidden;
+    position:relative;
+  }
+  .ph::after{
+    content:"";position:absolute;inset:0;z-index:2;
+    background:linear-gradient(160deg, rgba(11,20,13,0.18), rgba(11,20,13,0.66));
+    mix-blend-mode:multiply;
+    pointer-events:none;
+  }
+  .ph-media{position:absolute;inset:-12% 0;height:124%;width:100%;will-change:transform;}
+  .ph-media img{
+    width:100%;height:100%;object-fit:cover;
+    filter:grayscale(0.55) brightness(0.62) sepia(0.25) hue-rotate(62deg) saturate(1.9) contrast(1.05);
+    animation:kenburns 16s ease-in-out infinite alternate;
+  }
+  @keyframes kenburns{0%{transform:scale(1.02) translate(0,0);}100%{transform:scale(1.12) translate(-1.5%,1.5%);}}
+  .ph-16-9{aspect-ratio:16/9;}
+  .ph-21-9{aspect-ratio:21/9;}
+  .ph-1-1{aspect-ratio:1/1;}
+  .ph-4-5{aspect-ratio:4/5;}
+  .ph-3-2{aspect-ratio:3/2;}
+  .ph-3-4{aspect-ratio:3/4;}
+
+  /* ---------- BUTTONS ---------- */
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;
+    font-family:'Inter',sans-serif;font-weight:700;font-size:15px;
+    padding:15px 30px;border-radius:100px;
+    cursor:pointer;
+    transition:background .2s ease;
+    white-space:nowrap;
+  }
+  .btn-primary{background:var(--flare);color:#0A140D;}
+  .btn-primary:hover{background:#6BE99A;}
+  .btn-secondary{background:var(--panel);color:var(--ink);}
+  .btn-secondary:hover{background:#182716;}
+  .btn-sm{padding:11px 20px;font-size:13px;}
+  .magnetic{display:inline-block;transition:transform .15s ease-out;}
+
+  .icon-btn{
+    width:44px;height:44px;border-radius:50%;background:var(--ph-deep);
+    display:flex;align-items:center;justify-content:center;
+    color:var(--ink);cursor:pointer;flex-shrink:0;
+    transition:background .2s ease, transform .2s ease;
+  }
+  .icon-btn:hover{background:var(--flare-fill);color:var(--flare);transform:translateY(-2px);}
+
+  /* ---------- HEADER ---------- */
+  header{position:sticky;top:0;z-index:100;background:var(--bg);transition:background .3s ease;}
+  .nav-inner{display:flex;align-items:center;justify-content:space-between;height:84px;}
+  .logo{font-family:'Anton',sans-serif;font-size:24px;letter-spacing:0.06em;display:flex;align-items:center;gap:10px;}
+  .logo-mark{width:36px;height:36px;border-radius:10px;object-fit:cover;flex-shrink:0;}
+  footer .logo-mark{width:28px;height:28px;border-radius:8px;}
+  nav.links{display:flex;gap:8px;align-items:center;background:var(--panel);padding:6px;border-radius:100px;}
+  nav.links a{font-size:14px;font-weight:600;color:var(--ink-dim);padding:9px 18px;border-radius:100px;transition:background .2s ease, color .2s ease;}
+  nav.links a:hover{background:var(--ph);color:var(--ink);}
+  .menu-toggle{display:none;background:var(--panel);border:none;color:var(--ink);font-size:20px;cursor:pointer;width:44px;height:44px;border-radius:100px;}
+
+  /* ---------- SECTION PANEL ---------- */
+  .panel{
+    background:
+      radial-gradient(circle at 15% 20%, #17301c 0%, var(--panel) 42%),
+      radial-gradient(circle at 85% 75%, #143020 0%, var(--panel) 46%),
+      var(--panel);
+    background-size:220% 220%, 220% 220%, 100% 100%;
+    background-position:0% 0%, 100% 100%, 0 0;
+    animation:panelDrift 20s ease-in-out infinite alternate;
+    border-radius:var(--r-lg);padding:var(--pad);margin:16px auto;max-width:1180px;
+  }
+  #modes{overflow:hidden;}
+  @keyframes panelDrift{
+    0%{background-position:0% 0%, 100% 100%, 0 0;}
+    100%{background-position:35% 30%, 65% 70%, 0 0;}
+  }
+  .panel-inner{max-width:1180px;margin:0 auto;}
+  main{padding-top:8px;}
+
+  .eyebrow{
+    display:inline-flex;align-items:center;gap:8px;
+    font-family:'Space Mono',monospace;font-size:12px;letter-spacing:0.08em;
+    color:var(--flare);text-transform:uppercase;
+    background:var(--flare-fill);
+    padding:7px 14px;border-radius:100px;
+    margin-bottom:22px;
+  }
+  .eyebrow .pulse{width:6px;height:6px;border-radius:50%;background:var(--flare);animation:pulse 2s infinite;}
+  @keyframes pulse{0%,100%{opacity:1;}50%{opacity:0.3;}}
+
+  h2.h{font-size:clamp(30px,4vw,48px);line-height:1.03;max-width:16ch;}
+  .panel-head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;flex-wrap:wrap;}
+
+  /* ---------- HERO ---------- */
+  .hero{padding:64px 24px 16px;text-align:center;}
+  .hero-copy{max-width:760px;margin:0 auto;}
+  h1.hero-h{font-size:clamp(40px,6.4vw,76px);line-height:0.98;margin-bottom:20px;}
+  .hero-sub{font-size:18px;color:var(--ink-dim);max-width:32ch;margin:0 auto 32px;font-weight:500;}
+  .hero-ctas{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-bottom:48px;}
+  .hero-visual{max-width:1180px;margin:0 auto;padding:0 24px 16px;position:relative;}
+
+  .hero-hud{position:absolute;inset:0;z-index:3;pointer-events:none;}
+  .hud-tag{
+    position:absolute;top:24px;left:24px;
+    font-family:'Space Mono',monospace;font-size:11px;color:var(--flare);
+    background:rgba(11,20,13,0.55);padding:7px 14px;border-radius:100px;
+    display:flex;align-items:center;gap:8px;
+  }
+  .hud-tag .live-dot{width:6px;height:6px;border-radius:50%;background:var(--flare);animation:pulse 1.4s infinite;}
+  .hud-options{
+    position:absolute;bottom:24px;left:24px;right:24px;
+    display:flex;gap:10px;justify-content:center;flex-wrap:wrap;
+  }
+  .hud-option{
+    background:rgba(11,20,13,0.6);
+    padding:12px 20px;border-radius:100px;
+    font-size:13px;font-weight:600;display:flex;align-items:center;gap:10px;
+  }
+  .hud-option.picked{background:rgba(74,222,128,0.22);color:var(--flare);}
+  .hud-option .pct{font-family:'Space Mono',monospace;font-size:12px;color:var(--ink-dim);}
+  .hud-option.picked .pct{color:var(--flare);}
+
+  .rise{opacity:0;transform:translateY(22px);animation:riseUp .8s cubic-bezier(.16,.84,.44,1) forwards;}
+  @keyframes riseUp{to{opacity:1;transform:translateY(0);}}
+
+  .reveal{opacity:0;transform:translateY(28px);transition:opacity .7s cubic-bezier(.16,.84,.44,1), transform .7s cubic-bezier(.16,.84,.44,1);transition-delay:calc(var(--i, 0) * 70ms);}
+  .reveal.in{opacity:1;transform:translateY(0);}
+
+  /* ---------- HOW IT WORKS (scroll/hover swap) ---------- */
+  .htp-grid{display:grid;grid-template-columns:1fr 1fr;gap:56px;align-items:center;}
+  .steps{display:flex;flex-direction:column;gap:14px;}
+  .step-card{
+    background:var(--ph);border-radius:var(--r-md);
+    padding:22px 24px;display:flex;align-items:center;gap:18px;
+    cursor:pointer;
+    transition:transform .25s ease, background .25s ease;
+  }
+  .step-card:hover, .step-card.active{transform:translateX(6px);background:var(--flare-fill);}
+  .step-thumb{
+    width:44px;height:44px;border-radius:var(--r-sm);background:var(--ph-deep);flex-shrink:0;
+    display:flex;align-items:center;justify-content:center;font-family:'Space Mono',monospace;font-size:13px;color:var(--ink-dim);
+    transition:background .25s ease, color .25s ease;
+  }
+  .step-card.active .step-thumb, .step-card:hover .step-thumb{background:var(--flare);color:#0A140D;}
+  .step-card h3{font-size:17px;font-weight:700;}
+
+  .step-visual{position:relative;}
+  .step-visual .ph-media{opacity:0;transition:opacity .5s ease;}
+  .step-visual .ph-media.active{opacity:1;}
+
+  /* pinned scroll-through container */
+  .scrollytell{position:relative;height:280vh;margin-top:44px;}
+  .scrolly-sticky{position:sticky;top:104px;padding-bottom:8px;}
+  .scrolly-progress{
+    display:flex;gap:6px;margin-top:28px;
+  }
+  .scrolly-progress i{
+    flex:1;height:3px;border-radius:100px;background:var(--ph);
+    overflow:hidden;position:relative;
+  }
+  .scrolly-progress i::after{
+    content:"";position:absolute;inset:0;background:var(--flare);
+    transform:scaleX(0);transform-origin:left;transition:transform .2s linear;
+  }
+  .scrolly-progress i.done::after{transform:scaleX(1);}
+
+  .flow-row{position:relative;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:32px;}
+  .flow-chip{
+    background:var(--ph);border-radius:100px;padding:10px 18px;
+    font-size:13px;font-weight:600;color:var(--ink-dim);
+    transition:background .2s ease, color .2s ease, transform .2s ease;
+  }
+  .flow-chip:hover{background:#1C3020;color:var(--ink);transform:translateY(-2px);}
+  .flow-chip.final{background:var(--accent-fill);color:var(--accent);}
+  .flow-arrow{color:var(--ink-dimmer);font-size:15px;}
+
+  /* ---------- HORIZONTAL GALLERY ---------- */
+  .gallery-wrap{
+    margin:44px calc(var(--pad) * -1) 0;
+    padding-left:var(--pad);
+  }
+  .gallery{
+    display:flex;gap:20px;overflow-x:auto;
+    scroll-snap-type:x proximity;
+    padding:4px var(--pad) 24px 0;
+    cursor:grab;
+    scrollbar-width:none;
+  }
+  .gallery::-webkit-scrollbar{display:none;}
+  .gallery.dragging{cursor:grabbing;scroll-snap-type:none;}
+  .gcard{flex:0 0 auto;width:280px;scroll-snap-align:start;position:relative;}
+  .gcard .ph{aspect-ratio:3/4;}
+  .gcard-overlay{
+    position:absolute;left:0;right:0;bottom:0;z-index:3;
+    padding:22px;
+  }
+  .gcard-overlay h3{font-size:19px;font-weight:700;margin-bottom:4px;}
+  .gcard-overlay p{font-size:13px;color:var(--ink-dim);line-height:1.4;}
+  .soon{
+    position:absolute;top:16px;right:16px;z-index:3;
+    background:var(--accent-fill);color:var(--accent);
+    font-family:'Space Mono',monospace;font-size:10px;letter-spacing:0.05em;
+    text-transform:uppercase;padding:5px 10px;border-radius:100px;
+  }
+
+  /* ---------- LEAGUE ---------- */
+  .strip{
+    background:var(--ph);border-radius:var(--r-md);
+    padding:22px 26px;display:flex;align-items:center;gap:16px;
+    max-width:640px;
+  }
+  .strip .tag{
+    background:var(--flare-fill);color:var(--flare);
+    font-family:'Space Mono',monospace;font-size:11px;
+    padding:6px 12px;border-radius:100px;flex-shrink:0;
+  }
+  .strip p{font-size:14px;color:var(--ink-dim);}
+
+  /* ---------- FINAL CTA ---------- */
+  .final-panel{padding:0;overflow:hidden;position:relative;}
+  .final-ph{border-radius:32px;aspect-ratio:auto;min-height:520px;}
+  .final-overlay{
+    position:absolute;inset:0;z-index:3;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    text-align:center;padding:40px;
+  }
+  h2.final-h{font-size:clamp(36px,6vw,64px);margin-bottom:14px;}
+  .final-sub{font-size:16px;color:var(--ink-dim);margin-bottom:28px;}
+
+  footer{padding:44px 24px;text-align:center;}
+  .footer-brand{display:flex;align-items:center;justify-content:center;gap:10px;}
+  footer p{font-size:13px;color:var(--ink-dimmer);}
+
+  /* ---------- RESPONSIVE ---------- */
+  @media (max-width:900px){
+    :root{--pad:26px;}
+    nav.links{display:none;}
+    .menu-toggle{display:block;}
+    .panel{margin:10px auto;border-radius:24px;}
+    .htp-grid{grid-template-columns:1fr;gap:28px;}
+    .hero{padding:44px 20px 8px;}
+    .final-ph{min-height:420px;}
+    .gcard{width:220px;}
+    .scrollytell{height:210vh;}
+    .scrolly-sticky{top:76px;}
+  }
+  @media (prefers-reduced-motion: reduce){
+    .rise, .reveal, .ph-media img, .orb, .stripe, .ticker-track, .panel{animation:none !important;transition:none !important;opacity:1 !important;transform:none !important;}
+  }
+
+  /* ---------- PRODUCT PASS ---------- */
+  .field-glow .orb{opacity:.26;filter:blur(10px);}
+  .field-glow .stripe{opacity:.025;}
+  header{background:rgba(11,20,13,.92);backdrop-filter:blur(16px);border-bottom:1px solid rgba(237,239,236,.08);}
+  .nav-inner{height:74px;}
+  .btn{border:1px solid transparent;box-shadow:none;transition:background .2s ease,border-color .2s ease,transform .2s ease;}
+  .btn:hover{transform:translateY(-1px);}
+  .btn-secondary{border-color:rgba(237,239,236,.14);}
+  .btn:focus-visible,.gcard:focus-visible,.icon-btn:focus-visible,nav.links a:focus-visible{outline:3px solid var(--accent);outline-offset:3px;}
+  .hero{padding-top:76px;}
+  .hero-sub{max-width:42ch;line-height:1.55;}
+  .hero-visual{max-width:1120px;}
+  .hero-visual > .ph{border:1px solid rgba(237,239,236,.12);box-shadow:0 22px 70px rgba(0,0,0,.28);}
+  .hud-tag{border:1px solid rgba(237,239,236,.15);}
+  .hud-options{justify-content:flex-start;}
+  .hud-option{border:1px solid rgba(237,239,236,.13);}
+  .hud-option.picked{border-color:rgba(74,222,128,.45);}
+  .panel{border:1px solid rgba(237,239,236,.08);animation:none;}
+  .panel-head{align-items:center;}
+  .step-card{align-items:flex-start;border:1px solid transparent;}
+  .step-card:hover,.step-card.active{border-color:rgba(74,222,128,.32);transform:translateX(4px);}
+  .step-copy{display:grid;gap:5px;}
+  .step-copy p{color:var(--ink-dim);font-size:13px;line-height:1.45;}
+  .scrollytell{height:220vh;}
+  .gcard{border:0;background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer;border-radius:var(--r-lg);}
+  .gcard .ph{border:1px solid rgba(237,239,236,.1);transition:border-color .2s ease,transform .2s ease;}
+  .gcard:hover .ph{border-color:rgba(74,222,128,.46);transform:translateY(-4px);}
+  .gcard-overlay{pointer-events:none;}
+  .strip{border:1px solid rgba(237,239,236,.09);}
+  .status-line{font-family:'Space Mono',monospace;font-size:11px;color:var(--ink-dimmer);letter-spacing:.04em;text-transform:uppercase;margin-top:14px;}
+  @media (max-width:900px){
+    .hero{padding-top:48px;}
+    .scrollytell{height:auto;margin-top:32px;}
+    .scrolly-sticky{position:static;}
+    .step-visual{display:none;}
+    .steps{gap:10px;}
+    .step-card{cursor:default;}
+    .flow-row,.scrolly-progress{display:none;}
+    .hud-options{right:14px;left:14px;bottom:14px;gap:7px;}
+    .hud-option{padding:9px 12px;font-size:12px;}
+  }
+</style>
+</head>
+<body>
+
+<div class="field-glow">
+  <div class="stripe s1"></div>
+  <div class="stripe s2"></div>
+  <div class="orb o1"></div>
+  <div class="orb o2 amber"></div>
+  <div class="orb o3"></div>
+  <div class="orb o4"></div>
+  <div class="orb o5 amber"></div>
+</div>
+
+<header>
+  <div class="wrap nav-inner">
+    <div class="logo">
+      <!-- swap src for your real logo file (svg/png, transparent bg recommended) -->
+      <img src="/assets/logo/zap-logo.png" alt="ZAP FC logo" class="logo-mark">
+      ZAP
+    </div>
+    <nav class="links">
+      <a href="#play" data-enter-zap>Play</a>
+      <a href="#how">How it works</a>
+      <a href="#league">League</a>
+      <a href="#modes">Modes</a>
+    </nav>
+    <span class="magnetic"><a href="#play" data-enter-zap class="btn btn-primary btn-sm">Play now</a></span>
+  </div>
+</header>
+
+<div class="ticker">
+  <div class="ticker-track">
+    <span>Season 01</span>
+    <span>Solo matches live</span>
+    <span>Starknet Sepolia</span>
+    <span>Read the moment</span>
+    <span>Season 01</span>
+    <span>Solo matches live</span>
+    <span>Starknet Sepolia</span>
+    <span>Read the moment</span>
+  </div>
+</div>
+
+<main>
+
+  <!-- HERO -->
+  <section class="hero">
+    <div class="hero-copy">
+      <div class="eyebrow rise" style="animation-delay:.05s"><span class="pulse"></span>Season 01 · Starknet Sepolia</div>
+      <h1 class="hero-h display rise" style="animation-delay:.12s">Read the moment.<br>Win the match.</h1>
+      <p class="hero-sub rise" style="animation-delay:.2s">ZAP is football instinct, made playable. See the shape, make your call, and live with the result.</p>
+      <div class="hero-ctas rise" style="animation-delay:.28s">
+        <span class="magnetic"><a href="#play" data-enter-zap class="btn btn-primary">Play now</a></span>
+        <span class="magnetic"><a href="#league" class="btn btn-secondary">View league</a></span>
+      </div>
+    </div>
+  </section>
+
+  <div class="hero-visual rise" style="animation-delay:.36s">
+    <div class="ph ph-21-9">
+      <div class="ph-media"><img src="/assets/bg/home-bg.png" alt=""></div>
+    </div>
+    <div class="hero-hud">
+      <div class="hud-tag"><span class="live-dot"></span>68' · MIDFIELD BREAK</div>
+      <div class="hud-options">
+        <div class="hud-option picked">Play through <span class="pct">YOUR READ</span></div>
+        <div class="hud-option">Switch wide <span class="pct">OPTION B</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- HOW IT WORKS -->
+  <section class="panel" id="how">
+    <div class="panel-inner">
+      <div class="eyebrow reveal"><span class="pulse"></span>How it works</div>
+      <h2 class="h display reveal" style="--i:1">Read. Decide. Resolve.</h2>
+    </div>
+
+    <div class="scrollytell" id="scrollytell">
+      <div class="scrolly-sticky">
+        <div class="panel-inner">
+          <div class="htp-grid">
+            <div class="steps">
+              <div class="step-card active" data-step="1"><div class="step-thumb">01</div><div class="step-copy"><h3>Read the shape</h3><p>Every turn starts with a football moment that needs a call.</p></div></div>
+              <div class="step-card" data-step="2"><div class="step-thumb">02</div><div class="step-copy"><h3>Commit your move</h3><p>Pick the option you trust and send it to the match.</p></div></div>
+              <div class="step-card" data-step="3"><div class="step-thumb">03</div><div class="step-copy"><h3>See it resolve</h3><p>The result is recorded onchain, then the next moment begins.</p></div></div>
+
+              <div class="flow-row">
+                <div class="flow-chip">Match moment</div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-chip">Your move</div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-chip">Onchain result</div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-chip final">Final score</div>
+              </div>
+
+              <div class="scrolly-progress">
+                <i data-p="1" class="done"></i>
+                <i data-p="2"></i>
+                <i data-p="3"></i>
+              </div>
+            </div>
+
+            <div class="step-visual">
+              <div class="ph ph-4-5">
+                <div class="ph-media active" data-step-img="1"><img src="/assets/players/player_idle.png" alt=""></div>
+                <div class="ph-media" data-step-img="2"><img src="/assets/players/player_attack.png" alt=""></div>
+                <div class="ph-media" data-step-img="3"><img src="/assets/players/opponent_gk_dive.png" alt=""></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MODES (horizontal gallery) -->
+  <section class="panel" id="modes">
+    <div class="panel-inner">
+      <div class="panel-head reveal">
+        <div>
+          <div class="eyebrow"><span class="pulse"></span>Inside ZAP</div>
+          <h2 class="h display">Built for matchday decisions.</h2>
+        </div>
+        <div style="display:flex;gap:10px;">
+          <button class="icon-btn" id="galPrev" type="button" aria-label="Show previous modes">←</button>
+          <button class="icon-btn" id="galNext" type="button" aria-label="Show next modes">→</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="gallery-wrap reveal" style="--i:1">
+      <div class="gallery" id="gallery">
+        <button class="gcard" type="button" data-enter-zap aria-label="Play solo match">
+          <div class="ph"><div class="ph-media"><img src="/assets/players/anime-kickoff.png" alt=""></div></div>
+          <div class="gcard-overlay"><h3>Solo Match</h3><p>Make the call. Play through a full match.</p></div>
+        </button>
+        <button class="gcard" type="button" data-enter-zap aria-label="Open club setup">
+          <div class="ph"><div class="ph-media"><img src="/assets/bg/card-texture.png" alt=""></div></div>
+          <div class="gcard-overlay"><h3>Club Setup</h3><p>Choose your identity and set your formation.</p></div>
+        </button>
+        <button class="gcard" type="button" data-enter-zap aria-label="Open leaderboard">
+          <div class="ph"><div class="ph-media"><img src="/assets/announcements/leaderboard-bg.png" alt=""></div></div>
+          <div class="gcard-overlay"><h3>Leaderboard</h3><p>Every read recorded. The table doesn't lie.</p></div>
+        </button>
+        <div class="gcard">
+          <div class="ph"><div class="ph-media"><img src="/assets/announcements/tournament-bg.png" alt=""></div></div>
+          <span class="soon">Coming soon</span>
+          <div class="gcard-overlay"><h3>Tournament</h3><p>Bracket play. Champion runs ahead.</p></div>
+        </div>
+        <button class="gcard" type="button" data-enter-zap aria-label="Open team setup">
+          <div class="ph"><div class="ph-media"><img src="/assets/players/anime-home.png" alt=""></div></div>
+          <div class="gcard-overlay"><h3>Team</h3><p>Your crest. Your squad.</p></div>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- LEAGUE -->
+  <section class="panel" id="league">
+    <div class="panel-inner">
+      <div class="eyebrow reveal"><span class="pulse"></span>League</div>
+      <h2 class="h display reveal" style="--i:1">Climb the table, match by match.</h2>
+
+      <div class="ph ph-21-9 reveal" style="--i:2;margin-top:36px;">
+        <div class="ph-media"><img src="/assets/announcements/leaderboard-bg.png" alt=""></div>
+      </div>
+
+      <div class="strip reveal" style="--i:3;margin-top:36px;">
+        <span class="tag">STARKNET</span>
+        <p>Match choices and results settle on Starknet — transparent, direct, and verifiable.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- FINAL CTA -->
+  <section class="panel final-panel reveal">
+    <div class="ph final-ph ph-21-9">
+      <div class="ph-media"><img src="/assets/bg/reveal-bg.png" alt=""></div>
+    </div>
+    <div class="final-overlay">
+      <h2 class="final-h display">Play the moment</h2>
+      <p class="final-sub">Your next match starts with one good read.</p>
+      <span class="magnetic"><a href="#play" data-enter-zap class="btn btn-primary">Play ZAP</a></span>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="footer-brand">
+    <img src="/assets/logo/zap-logo.png" alt="ZAP FC logo" class="logo-mark">
+    <p>ZAP FC — built on Starknet.</p>
+  </div>
+</footer>
+
+<script>
+  document.querySelectorAll('[data-enter-zap]').forEach((link) => {
+    link.addEventListener('click', (event) => {
+      event.preventDefault();
+      window.parent.postMessage({ type: 'zap:enter-game' }, window.location.origin);
+    });
+  });
+
+  // ---------- Scroll reveal ----------
+  const revealEls = document.querySelectorAll('.reveal');
+  const io = new IntersectionObserver((entries)=>{
+    entries.forEach(entry=>{
+      if(entry.isIntersecting){ entry.target.classList.add('in'); io.unobserve(entry.target); }
+    });
+  }, { threshold: 0.15, rootMargin: '0px 0px -40px 0px' });
+  revealEls.forEach(el=>io.observe(el));
+
+  // ---------- Magnetic buttons ----------
+  document.querySelectorAll('.magnetic').forEach(wrap=>{
+    const strength = 0.35;
+    wrap.addEventListener('mousemove', (e)=>{
+      const r = wrap.getBoundingClientRect();
+      const x = e.clientX - r.left - r.width/2;
+      const y = e.clientY - r.top - r.height/2;
+      wrap.style.transform = `translate(${x*strength}px, ${y*strength}px)`;
+    });
+    wrap.addEventListener('mouseleave', ()=>{ wrap.style.transform = 'translate(0,0)'; });
+  });
+
+  // ---------- Parallax on media layers ----------
+  const mediaLayers = document.querySelectorAll('.ph-media');
+  let ticking = false;
+  function updateParallax(){
+    const vh = window.innerHeight;
+    mediaLayers.forEach(layer=>{
+      const rect = layer.closest('.ph').getBoundingClientRect();
+      const center = rect.top + rect.height/2;
+      const offset = (center - vh/2) * 0.06;
+      layer.style.transform = `translateY(${offset}px)`;
+    });
+    ticking = false;
+  }
+  window.addEventListener('scroll', ()=>{
+    if(!ticking){ requestAnimationFrame(updateParallax); ticking = true; }
+  });
+  updateParallax();
+
+  // ---------- Header tint on scroll ----------
+  const header = document.querySelector('header');
+  window.addEventListener('scroll', ()=>{
+    header.style.background = window.scrollY > 20 ? 'rgba(11,20,13,0.96)' : 'var(--bg)';
+  });
+
+  // ---------- How it works: pinned scroll-through steps ----------
+  const stepCards = document.querySelectorAll('.step-card[data-step]');
+  const stepImages = document.querySelectorAll('[data-step-img]');
+  const progressBars = document.querySelectorAll('.scrolly-progress i');
+  const scrollytell = document.getElementById('scrollytell');
+
+  function setActiveStep(n){
+    stepCards.forEach(s=> s.classList.toggle('active', s.dataset.step === String(n)));
+    stepImages.forEach(i=> i.classList.toggle('active', i.dataset.stepImg === String(n)));
+    progressBars.forEach(b=> b.classList.toggle('done', Number(b.dataset.p) <= n));
+  }
+
+  let stepTicking = false;
+  function updateScrollyStep(){
+    if(scrollytell){
+      const rect = scrollytell.getBoundingClientRect();
+      const scrollable = rect.height - window.innerHeight;
+      if(scrollable > 0){
+        let progress = -rect.top / scrollable;
+        progress = Math.min(Math.max(progress, 0), 1);
+        const step = progress >= 0.99 ? 3 : Math.min(3, Math.floor(progress * 3) + 1);
+        setActiveStep(step);
+      }
+    }
+    stepTicking = false;
+  }
+  window.addEventListener('scroll', ()=>{
+    if(!stepTicking){ requestAnimationFrame(updateScrollyStep); stepTicking = true; }
+  });
+  updateScrollyStep();
+
+  // click a step to jump straight to it within the pinned range
+  stepCards.forEach(s=> s.addEventListener('click', ()=>{
+    if(!scrollytell) return;
+    const idx = Number(s.dataset.step);
+    const rect = scrollytell.getBoundingClientRect();
+    const scrollable = rect.height - window.innerHeight;
+    const targetProgress = (idx - 1) / 3 + 0.05;
+    const targetTop = window.scrollY + rect.top + (scrollable * targetProgress);
+    window.scrollTo({ top: targetTop, behavior: 'smooth' });
+  }));
+
+  // ---------- Horizontal gallery: drag + wheel + arrow controls ----------
+  const gallery = document.getElementById('gallery');
+  let isDown = false, startX, scrollStart;
+  gallery.addEventListener('pointerdown', (e)=>{
+    isDown = true; gallery.classList.add('dragging');
+    startX = e.clientX; scrollStart = gallery.scrollLeft;
+  });
+  window.addEventListener('pointerup', ()=>{ isDown = false; gallery.classList.remove('dragging'); });
+  window.addEventListener('pointermove', (e)=>{
+    if(!isDown) return;
+    gallery.scrollLeft = scrollStart - (e.clientX - startX);
+  });
+  gallery.addEventListener('wheel', (e)=>{
+    if(Math.abs(e.deltaY) > Math.abs(e.deltaX)){
+      e.preventDefault();
+      gallery.scrollLeft += e.deltaY;
+    }
+  }, { passive:false });
+  function cardStep(){
+    const card = gallery.querySelector('.gcard');
+    return card ? card.getBoundingClientRect().width + 20 : 300;
+  }
+  document.getElementById('galNext').addEventListener('click', ()=> gallery.scrollBy({ left: cardStep(), behavior:'smooth' }));
+  document.getElementById('galPrev').addEventListener('click', ()=> gallery.scrollBy({ left: -cardStep(), behavior:'smooth' }));
+</script>
+
+</body>
+</html>

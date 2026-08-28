@@ -11,7 +11,6 @@ import {
   equipStarter,
   unequipStarter,
   startGame,
-  devResolveTurn,
   submitTurnAction,
   continueAfterHalftime,
   claimGameReward,
@@ -27,11 +26,9 @@ import {
   purchaseCardFromShop,
   sellCardToShop,
   getSession,
-  waitForSessionResolution,
   unpackState,
   unpackStats,
 } from "../lib/calls";
-import { USE_DEV_RESOLVE } from "../lib/dojoConfig";
 
 const STATUS_ACTIVE = 0;
 const STATUS_HALFTIME = 1;
@@ -116,22 +113,10 @@ export function useDojoGame(account, provider) {
     if (!sessionId) throw new Error("No active session");
 
     const before = await getSession(provider, sessionId);
-
-    let devSeed = null;
-    let cpuAction = null;
-    if (USE_DEV_RESOLVE) {
-      // Generate a pseudo-random seed for hosted/local Katana dev worlds.
-      devSeed = BigInt(Math.floor(Math.random() * Number.MAX_SAFE_INTEGER));
-      cpuAction = Number(devSeed % 3n);
-      await exec(devResolveTurn, sessionId, actionIdx, devSeed);
-    } else {
-      await exec(submitTurnAction, sessionId, actionIdx);
-    }
-
-    // Read back updated state from chain
-    const session = USE_DEV_RESOLVE
-      ? await getSession(provider, sessionId)
-      : await waitForSessionResolution(provider, sessionId, before);
+    if (!before) throw new Error("Could not read active session");
+    const cpuAction = Number((BigInt(sessionId) + BigInt(unpackState(before.state).turnNumber)) % 3n);
+    await exec(submitTurnAction, sessionId, actionIdx);
+    const session = await getSession(provider, sessionId);
     
     if (!session) return null;
 
@@ -165,7 +150,7 @@ export function useDojoGame(account, provider) {
       goalScored,
       conceded,
       cpuAction,
-      seed: devSeed,
+      seed: null,
       outcome,
       newPhase: unpacked.currentPhase,
     };

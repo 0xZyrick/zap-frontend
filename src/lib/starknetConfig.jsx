@@ -4,8 +4,10 @@
 //  for gas-less game actions.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { StarknetConfig, argent, braavos, jsonRpcProvider, cartridge } from "@starknet-react/core";
+import { StarknetConfig, jsonRpcProvider, cartridge } from "@starknet-react/core";
 import { ControllerConnector } from "@cartridge/connector";
+import { FeeSource } from "@cartridge/controller";
+import { PaymasterRpc } from "starknet";
 import {
   CHAIN_ID,
   CONTRACTS,
@@ -33,9 +35,6 @@ const sepolia = {
     default: { http: [RPC_URL] },
     public: { http: [RPC_URL] },
   },
-  paymasterRpcUrls: {
-    avnu: { http: ["https://sepolia.paymaster.avnu.fi/"] },
-  },
 };
 
 const mainnet = {
@@ -52,9 +51,6 @@ const mainnet = {
   rpcUrls: {
     default: { http: ["https://api.cartridge.gg/x/starknet/mainnet"] },
     public: { http: ["https://api.cartridge.gg/x/starknet/mainnet"] },
-  },
-  paymasterRpcUrls: {
-    avnu: { http: ["https://starknet.paymaster.avnu.fi/"] },
   },
 };
 
@@ -76,9 +72,6 @@ const katana = {
     default: { http: [KATANA_URL] },
     public: { http: [KATANA_URL] },
   },
-  paymasterRpcUrls: {
-    avnu: { http: [KATANA_URL] },
-  },
 };
 
 // ── Session Policies (Gas-less Transactions) ──────────────────────────────────
@@ -93,14 +86,9 @@ const policies = {
           description: "Start a new game session",
         },
         {
-          name: "dev_resolve_turn",
-          entrypoint: "dev_resolve_turn",
-          description: "Submit turn action (dev)",
-        },
-        {
           name: "submit_turn_action",
           entrypoint: "submit_turn_action",
-          description: "Submit turn action (prod with VRF)",
+          description: "Resolve a deterministic solo turn",
         },
         {
           name: "continue_after_halftime",
@@ -268,12 +256,14 @@ const cartridgeConnector = new ControllerConnector({
   chains: configuredChains.map((chain) => ({
     rpcUrl: chain.rpcUrls.default.http[0],
   })),
-  errorDisplayMode: "notification",
+  errorDisplayMode: "modal",
+  feeSource: FeeSource.PAYMASTER,
   propagateSessionErrors: true,
   lazyload: true,
 });
-const readyConnectors = [cartridgeConnector, argent(), braavos()];
-
+const connectors = [cartridgeConnector];
+const directRpcPaymasterProvider = () =>
+  new PaymasterRpc({ nodeUrl: RPC_URL });
 // ── Starknet Provider Wrapper ─────────────────────────────────────────────────
 export function StarknetProvider({ children }) {
   return (
@@ -282,7 +272,8 @@ export function StarknetProvider({ children }) {
       defaultChainId={BigInt(activeChainId)}
       chains={configuredChains}
       provider={provider}
-      connectors={readyConnectors}
+      paymasterProvider={directRpcPaymasterProvider}
+      connectors={connectors}
       initialChain={activeChain}
       explorer={cartridge}
     >

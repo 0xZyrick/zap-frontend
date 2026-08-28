@@ -11,8 +11,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, __dirname, '')
-  const toriiUrl = env.VITE_TORII_URL || 'http://localhost:8080'
-
   return {
     plugins: [wasm(), mkcert(), topLevelAwait(), react()],
     root: './',               // frontend root
@@ -26,15 +24,6 @@ export default defineConfig(({ mode }) => {
     },
     esbuild: {
       target: 'esnext',
-    },
-    server: {
-      proxy: {
-        '/torii': {
-          target: toriiUrl,
-          changeOrigin: true,
-          rewrite: (proxyPath) => proxyPath.replace(/^\/torii/, ''),
-        },
-      },
     },
     resolve: {
       alias: {

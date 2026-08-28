@@ -9,7 +9,14 @@ import { FORMATION_FELT, FORMATIONS } from "./game/constants.js";
 import { defS, defLB, normalizeState, formatClubName } from "./game/gameState.js";
 import { useWallet }       from "./hooks/useWallet.js";
 import { useDojoGame }     from "./hooks/useDojoGame.js";
-import { getPlayerRegistry, isAlreadyRegisteredError, registerPlayer }  from "./lib/calls.js";
+import {
+  getPlayerRegistry,
+  getTransactionErrorMessage,
+  isAlreadyRegisteredError,
+  isCartridgeSponsorshipError,
+  isRpcConnectionError,
+  registerPlayer,
+} from "./lib/calls.js";
 import { HomeScreen, ModeSelectionScreen, MissionsScreen, ShopScreen } from "./screens/HomeScreens.jsx";
 import { PreMatchScreen, MatchFoundScreen }           from "./screens/MatchScreens.jsx";
 import { Leaderboard }                                from "./screens/Leaderboard.jsx";
@@ -168,6 +175,9 @@ function LoadingScreen({ label = "LOADING CLUBHOUSE", ready = false, entering = 
             >
               GUEST MODE
             </button>
+            <p style={{ maxWidth:"310px", margin:0, color:"rgba(238,245,240,.58)", fontSize:"11px", lineHeight:1.45, textAlign:"center" }}>
+              Guest Mode is free. Clubhouse actions use Cartridge sponsorship when the service is available.
+            </p>
           </div>
         )}
       </div>
@@ -234,10 +244,11 @@ function ClubIdentityModal({
         <p>{body}</p>
         {walletAddress && (
           <div className="club-identity-modal__wallet">
-            <span>Fund this account before registering</span>
+            <span>This is your Cartridge game wallet</span>
             <code>{walletAddress}</code>
+            <small>Club registration is sponsored when the Cartridge service is available—ZAP will never ask you to send funds here.</small>
             <button type="button" onClick={() => onCopyAddress?.(walletAddress)}>
-              Copy address
+              Copy Cartridge address
             </button>
           </div>
         )}
@@ -257,39 +268,6 @@ function ClubIdentityModal({
   );
 }
 
-function WalletChoiceModal({ hasCartridgeWallet, hasReadyWallet, onCartridge, onReady, onClose }) {
-  return (
-    <div className="zap-modal-backdrop">
-      <div className="wallet-choice-modal">
-        <div className="wallet-choice-modal__eyebrow">WALLET ROUTE</div>
-        <h2>Connect wallet</h2>
-        <p>Cartridge is the smooth game route with sessions. Ready wallet stays available as a funded fallback.</p>
-        <button
-          type="button"
-          disabled={!hasCartridgeWallet}
-          onClick={onCartridge}
-          className="wallet-choice-modal__option"
-        >
-          <span>Cartridge Controller</span>
-          <small>{hasCartridgeWallet ? "Session keys + sponsorship route" : "Controller unavailable"}</small>
-        </button>
-        <button
-          type="button"
-          disabled={!hasReadyWallet}
-          onClick={onReady}
-          className="wallet-choice-modal__option"
-        >
-          <span>Ready wallet</span>
-          <small>{hasReadyWallet ? "Argent X or Braavos" : "Install Argent X or Braavos"}</small>
-        </button>
-        <button type="button" onClick={onClose} className="wallet-choice-modal__cancel">
-          Cancel
-        </button>
-      </div>
-    </div>
-  );
-}
-
 // ── Root ───────────────────────────────────────────────────────────────────────
 export default function Zap() {
   const [screen,        setScreen]        = useState("loading");
@@ -304,14 +282,13 @@ export default function Zap() {
   const [welcomeBanner, setWelcomeBanner] = useState(null);
   const [clubPrompt,    setClubPrompt]    = useState(false);
   const [savingClub,    setSavingClub]    = useState(false);
-  const [walletChoice,  setWalletChoice]  = useState(false);
 
   const toastRef = useRef(null);
   const welcomeRef = useRef(null);
   const registerPromiseRef = useRef(null);
   const walletSessionRef = useRef(null);
 
-  const { account, address, provider, connect, hasCartridgeWallet, hasReadyWallet } = useWallet();
+  const { account, address, provider, connect } = useWallet();
   const dojo = useDojoGame(account, provider);
 
   useEffect(() => {
@@ -407,14 +384,14 @@ export default function Zap() {
     return next;
   }, [S, account?.address, address, saveS]);
 
-  const fetchRegistryWithRetry = useCallback(async (wallet, attempts = 4) => {
+  const fetchRegistryWithRetry = useCallback(async (wallet, attempts = 4, providerOverride = null) => {
     for (let attempt = 0; attempt < attempts; attempt += 1) {
-      const registry = await getPlayerRegistry(wallet);
+      const registry = await getPlayerRegistry(providerOverride || provider, wallet);
       if (registry?.registered) return registry;
       if (attempt < attempts - 1) await delay(700);
     }
     return null;
-  }, []);
+  }, [provider]);
 
   const ensureRegistered = useCallback(async (clubName, stateLike = S, walletSession = null) => {
     const activeAccount = walletSession?.account || account;
@@ -426,7 +403,7 @@ export default function Zap() {
 
     const wallet = activeWallet;
     registerPromiseRef.current = (async () => {
-      const registry = await fetchRegistryWithRetry(wallet);
+      const registry = await fetchRegistryWithRetry(wallet, 4, activeProvider);
       if (registry?.registered) {
         markOnchainRegistered(stateLike, registry, wallet);
         return { alreadyRegistered: true, registry };
@@ -438,7 +415,7 @@ export default function Zap() {
       } catch (error) {
         console.error("ensureRegistered -> registerPlayer error:", error);
         if (!isAlreadyRegisteredError(error)) throw error;
-        const confirmedRegistry = await fetchRegistryWithRetry(wallet, 6);
+        const confirmedRegistry = await fetchRegistryWithRetry(wallet, 6, activeProvider);
         markOnchainRegistered(stateLike, confirmedRegistry, wallet);
         return { alreadyRegistered: true, registry: confirmedRegistry };
       }
@@ -447,7 +424,7 @@ export default function Zap() {
       }
       if (tx?.transaction_hash || tx?.alreadyRegistered) {
         const confirmedRegistry = tx?.alreadyRegistered
-          ? await fetchRegistryWithRetry(wallet, 6)
+          ? await fetchRegistryWithRetry(wallet, 6, activeProvider)
           : null;
         markOnchainRegistered(stateLike, confirmedRegistry, wallet);
       }
@@ -481,7 +458,7 @@ export default function Zap() {
     const isWallet = wallet && wallet !== "local";
 
     if (isWallet) {
-      const registry = await fetchRegistryWithRetry(wallet);
+      const registry = await fetchRegistryWithRetry(wallet, 4, options.provider);
       if (registry?.registered) {
         s = normalizeState({
           ...s,
@@ -546,19 +523,18 @@ export default function Zap() {
   }, [account, address, entering, provider, routeForWallet]);
 
   // ── Splash → connect wallet invisibly → route ─────────────────────────────
-  const connectAndRoute = useCallback(async (mode) => {
+  const connectAndRoute = useCallback(async () => {
     unlockAudio();
     setEntering(true);
-    setWalletChoice(false);
     try {
       const walletSession = account && provider
         ? { account, provider, address:account.address || address }
-        : await connect(mode);
+        : await connect();
       const wallet = walletSession?.account?.address || walletSession?.address || account?.address || address;
       walletSessionRef.current = walletSession;
       if (!wallet) throw new Error("Wallet connection did not return an address");
       setProfileSyncing(!!wallet && wallet !== "local");
-      await routeForWallet(wallet, { welcome:true });
+      await routeForWallet(wallet, { welcome:true, provider:walletSession?.provider });
       setEntering(false);
       setProfileSyncing(false);
     } catch (error) {
@@ -570,9 +546,8 @@ export default function Zap() {
   }, [account, address, connect, provider, routeForWallet, showToast]);
 
   const handleEnter = useCallback(() => {
-    unlockAudio();
-    setWalletChoice(true);
-  }, []);
+    connectAndRoute();
+  }, [connectAndRoute]);
 
   const handleGuestEnter = useCallback(async () => {
     unlockAudio();
@@ -616,7 +591,7 @@ export default function Zap() {
           provider: activeProvider,
           address: walletAddress,
         });
-        const registry = result?.registry || await fetchRegistryWithRetry(walletAddress);
+        const registry = result?.registry || await fetchRegistryWithRetry(walletAddress, 4, activeProvider);
         const finalState = normalizeState({
           ...ns,
           clubName: registry?.clubName || formattedName,
@@ -633,12 +608,18 @@ export default function Zap() {
       } catch (error) {
         console.error("handleCreateClub error:", error);
         if (isAlreadyRegisteredError(error)) {
-          const registry = await fetchRegistryWithRetry(walletAddress, 6);
+          const registry = await fetchRegistryWithRetry(walletAddress, 6, activeProvider);
           const finalState = markOnchainRegistered(ns, registry, walletAddress);
           setScreen(TRAINING_MODE_ENABLED && !finalState.trainingDone ? "training" : "home");
           showWelcome(finalState.clubName, "back");
         } else {
-          showToast(`Could not create club on-chain: ${error?.message || "Check console"}`);
+          if (isCartridgeSponsorshipError(error)) {
+            showToast("Cartridge sponsorship is unavailable. Try again later or use Guest Mode.", 5600);
+          } else if (isRpcConnectionError(error)) {
+            showToast("Starknet RPC is unavailable. Wait a moment, then try again.", 4200);
+          } else {
+            showToast(`Could not create club on-chain: ${getTransactionErrorMessage(error)}`, 5200);
+          }
         }
       } finally {
         setProfileSyncing(false);
@@ -709,11 +690,17 @@ export default function Zap() {
     } catch (error) {
       console.error("handleSaveClubIdentity error:", error);
       if (isAlreadyRegisteredError(error)) {
-        const registry = await fetchRegistryWithRetry(walletAddress, 6);
+        const registry = await fetchRegistryWithRetry(walletAddress, 6, walletSession?.provider || provider);
         markOnchainRegistered(ns, registry, walletAddress);
         showToast("Wallet club already exists. Synced profile.");
       } else {
-        showToast(`Saved locally. On-chain error: ${error?.message || "Check console"}`);
+        if (isCartridgeSponsorshipError(error)) {
+          showToast("Saved locally. Cartridge sponsorship is unavailable; try saving on-chain later.", 5600);
+        } else if (isRpcConnectionError(error)) {
+          showToast("Saved locally. Starknet RPC is unavailable; retry saving on-chain shortly.", 4600);
+        } else {
+          showToast(`Saved locally. On-chain error: ${getTransactionErrorMessage(error)}`, 5200);
+        }
       }
     }
     setSavingClub(false);
@@ -823,15 +810,6 @@ export default function Zap() {
           onGuest={handleGuestEnter}
           label={entering ? "ENTERING CLUBHOUSE" : "LOADING CLUBHOUSE"}
         />
-        {walletChoice && (
-          <WalletChoiceModal
-            hasCartridgeWallet={hasCartridgeWallet}
-            hasReadyWallet={hasReadyWallet}
-            onCartridge={() => connectAndRoute("cartridge")}
-            onReady={() => connectAndRoute("ready")}
-            onClose={() => setWalletChoice(false)}
-          />
-        )}
         {toast && <Toast msg={toast}/>}
       </>
     );
@@ -868,16 +846,6 @@ export default function Zap() {
             eyebrow="CREATE CLUB"
             title="Name your club"
             body="Your wallet is connected. Choose the club name that will be registered to this profile."
-          />
-        )}
-
-        {walletChoice && (
-          <WalletChoiceModal
-            hasCartridgeWallet={hasCartridgeWallet}
-            hasReadyWallet={hasReadyWallet}
-            onCartridge={() => connectAndRoute("cartridge")}
-            onReady={() => connectAndRoute("ready")}
-            onClose={() => setWalletChoice(false)}
           />
         )}
 

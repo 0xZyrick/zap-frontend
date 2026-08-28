@@ -6,7 +6,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { hash, num, shortString } from "starknet";
-import { CONTRACTS, TORII_URL, USE_DEV_RESOLVE } from "./dojoConfig";
+import { CONTRACTS } from "./dojoConfig";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -14,9 +14,6 @@ import { CONTRACTS, TORII_URL, USE_DEV_RESOLVE } from "./dojoConfig";
 export const toFelt = (str) => shortString.encodeShortString(String(str));
 
 const ZERO_ADDRESS = "0x0";
-const NO_PENDING_ACTION = 255;
-const STATUS_ACTIVE = 0;
-const sessionCursorKey = () => `zapfc:lastSessionId:${CONTRACTS.game_actions}`;
 const pvpSessionCursorKey = () => `zapfc:lastPvpSessionId:${CONTRACTS.pvp_actions || "none"}`;
 const STARK_FIELD_PRIME = BigInt("0x800000000000011000000000000000000000000000000000000000000000001");
 
@@ -73,12 +70,6 @@ export const computePvpCommitHash = ({
   feltHex(turnNumber),
 ]);
 
-const toriiGraphqlUrl = () => (
-  import.meta.env.DEV
-    ? "/torii/graphql"
-    : `${String(TORII_URL || "").replace(/\/$/, "")}/graphql`
-);
-
 const decodeFeltString = (value) => {
   try {
     return value ? shortString.decodeShortString(value) : null;
@@ -93,20 +84,6 @@ const waitForTx = (provider, txHash) => {
 };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-const rememberSessionId = (sessionId) => {
-  try {
-    if (sessionId) localStorage.setItem(sessionCursorKey(), sessionId.toString());
-  } catch {}
-};
-
-const rememberedSessionId = () => {
-  try {
-    return Number(localStorage.getItem(sessionCursorKey()) || 0);
-  } catch {
-    return 0;
-  }
-};
 
 const rememberPvpSessionId = (sessionId) => {
   try {
@@ -130,239 +107,83 @@ const eventValues = (receipt) => {
   return out;
 };
 
-export const isAlreadyRegisteredError = (error) =>
-  (error?.message || String(error || "")).includes("Already registered");
+export const getTransactionErrorMessage = (error) => {
+  const candidates = [
+    error?.message,
+    error?.error?.message,
+    error?.data?.message,
+    error?.response?.data?.message,
+    error?.cause?.message,
+  ].filter((value) => typeof value === "string" && value.trim());
 
-export async function getPlayerRegistry(walletAddress) {
-  if (!walletAddress || !TORII_URL) return null;
+  if (candidates.length > 0) return candidates[0];
 
-  try {
-    const response = await fetch(toriiGraphqlUrl(), {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        query: `
-          query PlayerRegistry($wallet: ContractAddress!) {
-            zapfcPlayerRegistryModels(first: 1, where: { walletEQ: $wallet }) {
-              edges {
-                node {
-                  wallet
-                  registered
-                  club_name
-                  rep
-                  wins
-                  losses
-                  draws
-                  streak
-                  coins
-                  total_matches
-                }
-              }
-            }
-          }
-        `,
-        variables: { wallet: walletAddress },
-      }),
-    });
+  const seen = new WeakSet();
+  const findMessage = (value, depth = 0) => {
+    if (depth > 4 || value === null || value === undefined) return null;
+    if (typeof value === "string" && value.trim()) return value;
+    if (typeof value !== "object") return null;
+    if (seen.has(value)) return null;
+    seen.add(value);
 
-    if (!response.ok) throw new Error(`Torii registry query failed: ${response.status}`);
-
-    const payload = await response.json();
-    if (payload?.errors?.length) {
-      throw new Error(payload.errors.map((err) => err.message).join("; "));
+    for (const key of ["message", "error", "reason", "data", "response", "cause", "details"]) {
+      const message = findMessage(value[key], depth + 1);
+      if (message) return message;
     }
-
-    const node = payload?.data?.zapfcPlayerRegistryModels?.edges?.[0]?.node || null;
-    return node ? { ...node, clubName: decodeFeltString(node.club_name) } : null;
-  } catch {
     return null;
-  }
-}
-
-export async function getGlobalLeaderboard(limit = 50) {
-  if (!TORII_URL) return [];
-
-  try {
-    const response = await fetch(toriiGraphqlUrl(), {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        query: `
-          query GlobalLeaderboard($first: Int!) {
-            zapfcPlayerRegistryModels(first: $first) {
-              edges {
-                node {
-                  wallet
-                  registered
-                  club_name
-                  rep
-                  wins
-                  losses
-                  draws
-                  streak
-                  coins
-                  total_matches
-                }
-              }
-              totalCount
-            }
-          }
-        `,
-        variables: { first: Math.max(1, Math.min(Number(limit) || 50, 100)) },
-      }),
-    });
-
-    if (!response.ok) throw new Error(`Torii leaderboard query failed: ${response.status}`);
-
-    const payload = await response.json();
-    if (payload?.errors?.length) {
-      throw new Error(payload.errors.map((err) => err.message).join("; "));
-    }
-
-    return (payload?.data?.zapfcPlayerRegistryModels?.edges || [])
-      .filter((edge) => !!edge?.node?.registered)
-      .map((edge, index) => {
-        const node = edge?.node || {};
-        return {
-          id: node.wallet || `global-${index}`,
-          wallet: node.wallet,
-          name: decodeFeltString(node.club_name) || "UNKNOWN FC",
-          pts: Number(node.rep || 0),
-          rep: Number(node.rep || 0),
-          wins: Number(node.wins || 0),
-          draws: Number(node.draws || 0),
-          losses: Number(node.losses || 0),
-          streak: Number(node.streak || 0),
-          coins: Number(node.coins || 0),
-          total: Number(node.total_matches || 0),
-          cpu: false,
-          source: "torii",
-        };
-      })
-      .sort((a, b) => b.rep - a.rep || b.wins - a.wins || a.losses - b.losses)
-      .map((entry, index) => ({ ...entry, rank: index + 1 }));
-  } catch {
-    return [];
-  }
-}
-
-const pvpSessionFromNode = (node) => {
-  if (!node?.session_id) return null;
-  const sessionId = asBigInt(node.session_id);
-  if (!sessionId) return null;
-
-  return {
-    sessionId,
-    home: node.home,
-    away: node.away,
-    lobbyStatus: Number(node.lobby_status || 0),
-    state: BigInt(node.state || 0),
-    turnStage: Number(node.turn_stage || 0),
-    turnDeadline: BigInt(node.turn_deadline || 0),
-    createdAt: BigInt(node.created_at || 0),
-    stateFields: unpackState(node.state || 0),
   };
+
+  const nestedMessage = findMessage(error);
+  if (nestedMessage) return nestedMessage;
+
+  return "Transaction could not be submitted.";
 };
 
-async function getLatestPvpSessionForHome(homeAddress, options = {}) {
-  if (!homeAddress || !TORII_URL) return null;
-  const afterSessionId = BigInt(options.afterSessionId || 0);
+export const isAlreadyRegisteredError = (error) =>
+  getTransactionErrorMessage(error).includes("Already registered");
+
+export const isRpcConnectionError = (error) =>
+  /failed to fetch|connection closed|networkerror|rpc provider|gateway|timeout/i.test(
+    getTransactionErrorMessage(error),
+  );
+
+export const isCartridgeSponsorshipError = (error) =>
+  /sponsorship failed|avnu sponsorship|service not available/i.test(
+    getTransactionErrorMessage(error),
+  );
+
+export async function getPlayerRegistry(provider, walletAddress) {
+  if (!provider || !walletAddress) return null;
 
   try {
-    const response = await fetch(toriiGraphqlUrl(), {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        query: `
-          query LatestPvpSession($home: ContractAddress!) {
-            zapfcPvpSessionModels(first: 50, where: { homeEQ: $home }) {
-              edges {
-                node {
-                  session_id
-                  home
-                  away
-                  lobby_status
-                  state
-                  turn_stage
-                  turn_deadline
-                  created_at
-                }
-              }
-            }
-          }
-        `,
-        variables: { home: homeAddress },
-      }),
+    const result = await provider.callContract({
+      contractAddress: CONTRACTS.player_actions,
+      entrypoint: "get_player",
+      calldata: [String(walletAddress)],
     });
+    const registered = Number(result[2] || 0) === 1;
+    if (!registered) return null;
 
-    if (!response.ok) throw new Error(`Torii PVP query failed: ${response.status}`);
-    const payload = await response.json();
-    if (payload?.errors?.length) {
-      throw new Error(payload.errors.map((err) => err.message).join("; "));
-    }
-
-    return (payload?.data?.zapfcPvpSessionModels?.edges || [])
-      .map((edge) => pvpSessionFromNode(edge?.node))
-      .filter((session) => (
-        session &&
-        session.sessionId > afterSessionId &&
-        sameAddress(session.home, homeAddress)
-      ))
-      .sort((a, b) => (a.sessionId > b.sessionId ? -1 : a.sessionId < b.sessionId ? 1 : 0))[0] || null;
+    return {
+      wallet: result[0],
+      club_name: result[1],
+      clubName: decodeFeltString(result[1]),
+      registered,
+      rep: Number(result[3] || 0),
+      wins: Number(result[4] || 0),
+      losses: Number(result[5] || 0),
+      draws: Number(result[6] || 0),
+      streak: Number(result[7] || 0),
+      bestStreak: Number(result[8] || 0),
+      coins: Number(result[9] || 0),
+      totalGoals: Number(result[10] || 0),
+      cleanSheets: Number(result[11] || 0),
+      total_matches: Number(result[12] || 0),
+    };
   } catch {
     return null;
   }
 }
-
-const isFreshActiveSession = (session) => {
-  if (!session) return false;
-  const state = unpackState(session.state);
-  return (
-    state.status === STATUS_ACTIVE &&
-    state.turnNumber === 0 &&
-    state.half === 1 &&
-    state.scoreH === 0 &&
-    state.scoreA === 0 &&
-    state.pendingAction === NO_PENDING_ACTION
-  );
-};
-
-const validateSession = async (provider, sessionId, playerAddress, options = {}) => {
-  if (!sessionId || sessionId <= 0n) return null;
-  const session = await getSession(provider, sessionId);
-  if (
-    session &&
-    session.sessionId === sessionId &&
-    sameAddress(session.player, playerAddress) &&
-    (!options.freshActive || isFreshActiveSession(session))
-  ) {
-    rememberSessionId(sessionId);
-    return sessionId;
-  }
-  return null;
-};
-
-const findLatestSessionId = async (provider, playerAddress, receipt, options = {}) => {
-  const minSessionId = BigInt(options.afterSessionId || 0);
-  const likelyIds = eventValues(receipt)
-    .map(asBigInt)
-    .filter((value) => value && value > minSessionId && value <= 1_000_000n)
-    .sort((a, b) => (a > b ? -1 : a < b ? 1 : 0));
-
-  for (const id of [...new Set(likelyIds.map((id) => id.toString()))].map(BigInt)) {
-    const valid = await validateSession(provider, id, playerAddress, { freshActive: true });
-    if (valid) return valid;
-  }
-
-  const start = Math.max(Number(minSessionId) + 1, rememberedSessionId() + 1, 1);
-  const end = start + 256;
-  let latest = null;
-  for (let id = start; id <= end; id += 1) {
-    const valid = await validateSession(provider, BigInt(id), playerAddress, { freshActive: true });
-    if (valid) latest = valid;
-  }
-  return latest;
-};
 
 const validatePvpSession = async (provider, sessionId, playerAddress, options = {}) => {
   if (!sessionId || sessionId <= 0n) return null;
@@ -425,6 +246,21 @@ export async function getSession(provider, sessionId) {
   }
 }
 
+export async function getActiveSession(provider, playerAddress) {
+  if (!provider || !playerAddress) return null;
+  try {
+    const result = await provider.callContract({
+      contractAddress: CONTRACTS.game_actions,
+      entrypoint: "get_active_session",
+      calldata: [String(playerAddress)],
+    });
+    const sessionId = BigInt(result[1] || 0);
+    return sessionId > 0n ? getSession(provider, sessionId) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Read a PVP session from the PVP action contract. */
 export async function getPvpSession(provider, sessionId) {
   if (!provider || !sessionId || !CONTRACTS.pvp_actions) return null;
@@ -474,29 +310,6 @@ export function unpackStats(packed) {
   };
 }
 
-export async function waitForSessionResolution(provider, sessionId, previousSession, options = {}) {
-  const timeoutMs = options.timeoutMs ?? 45000;
-  const pollMs = options.pollMs ?? 1500;
-  const started = Date.now();
-  const previousState = previousSession ? unpackState(previousSession.state) : null;
-
-  while (Date.now() - started < timeoutMs) {
-    const session = await getSession(provider, sessionId);
-    if (session) {
-      const state = unpackState(session.state);
-      const turnAdvanced = previousState
-        ? state.turnNumber > previousState.turnNumber || state.status !== previousState.status
-        : state.pendingAction === NO_PENDING_ACTION;
-      if (turnAdvanced && state.pendingAction === NO_PENDING_ACTION) {
-        return session;
-      }
-    }
-    await sleep(pollMs);
-  }
-
-  throw new Error("Timed out waiting for on-chain turn resolution");
-}
-
 // ── PlayerActions ─────────────────────────────────────────────────────────────
 
 /**
@@ -506,19 +319,15 @@ export async function waitForSessionResolution(provider, sessionId, previousSess
 export async function registerPlayer(account, clubName) {
   try {
     console.log("registerPlayer executing with clubName:", clubName, "account:", account?.address);
-    const tx = await account.execute({
+    const tx = await account.execute([{
       contractAddress: CONTRACTS.player_actions,
       entrypoint: "register_player",
       calldata: [toFelt(clubName)],
-    });
+    }]);
     console.log("registerPlayer response tx:", tx);
     return tx;
   } catch (e) {
-    console.error("registerPlayer failed with error:", e, {
-      message: e?.message,
-      stack: e?.stack,
-      response: e?.response,
-    });
+    console.error("registerPlayer failed:", getTransactionErrorMessage(e), e);
     if (isAlreadyRegisteredError(e)) {
       return { alreadyRegistered: true };
     }
@@ -560,48 +369,25 @@ export async function unequipStarter(account, role) {
 /**
  * Start a new game against a CPU opponent.
  * cpuIdx: 0–6 (lower = harder, from constants.cairo).
- * Returns session_id from events — use waitForTransaction then parse events,
- * or use the return value if using Torii subscription.
- * For dev simplicity we parse the tx receipt.
+ * Reads the active-session mapping after transaction confirmation.
  */
 export async function startGame(account, provider, cpuIdx = 3) {
   if (!account) throw new Error("No account for startGame");
   if (!provider) throw new Error("No provider for startGame");
   
-  const afterSessionId = rememberedSessionId();
   const tx = await account.execute({
     contractAddress: CONTRACTS.game_actions,
     entrypoint: "start_game",
     calldata: [String(cpuIdx)],
   });
 
-  const receipt = await waitForTx(provider, tx.transaction_hash);
-  const sessionId = await findLatestSessionId(provider, account.address, receipt, { afterSessionId });
-
-  if (!sessionId) throw new Error("Failed to extract session ID from transaction");
+  await waitForTx(provider, tx.transaction_hash);
+  const session = await getActiveSession(provider, account.address);
+  const sessionId = session?.sessionId;
+  if (!sessionId) throw new Error("Game started, but no active session was found");
   return { txHash: tx.transaction_hash, sessionId };
 }
-
-/**
- * Dev-only turn resolver (Katana). Bypasses VRF with a local seed.
- * actionIdx: 0 | 1 | 2 (matches ACTIONS[phase] order in Zap.jsx)
- * seed: random u128 as string
- */
-export async function devResolveTurn(account, sessionId, actionIdx, seed) {
-  if (!account) throw new Error("No account for devResolveTurn");
-  
-  return account.execute({
-    contractAddress: CONTRACTS.game_actions,
-    entrypoint: "dev_resolve_turn",
-    calldata: [
-      String(sessionId),
-      String(actionIdx),
-      String(seed),
-    ],
-  });
-}
-
-/** Production turn resolver. Stores the action, then VRF resolves asynchronously. */
+/** Resolve a deterministic solo turn atomically. */
 export async function submitTurnAction(account, sessionId, actionIdx) {
   return account.execute({
     contractAddress: CONTRACTS.game_actions,
@@ -654,23 +440,13 @@ export async function createPvpRoom(account, provider) {
     role: "home",
   });
 
-  let indexedSession = null;
-  for (let attempt = 0; !sessionId && attempt < 8; attempt += 1) {
-    if (attempt > 0) await sleep(750);
-    indexedSession = await getLatestPvpSessionForHome(account.address, { afterSessionId });
-    if (indexedSession?.sessionId) {
-      sessionId = indexedSession.sessionId;
-      rememberPvpSessionId(sessionId);
-    }
-  }
-
   if (!sessionId) {
     throw new Error(`PVP room created, but no session id was found. Tx: ${tx.transaction_hash}`);
   }
   return {
     txHash: tx.transaction_hash,
     sessionId,
-    session: await getPvpSession(provider, sessionId) || indexedSession,
+    session: await getPvpSession(provider, sessionId),
   };
 }
 
