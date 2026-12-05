@@ -19,9 +19,11 @@ export default defineConfig(({ mode }) => {
       outDir: 'dist',         // output folder
       target: 'esnext',
       rollupOptions: {
-        input: path.resolve(__dirname, 'index.html'),  // entry point
+        input: {
+          main: path.resolve(__dirname, 'index.html'),
+          game: path.resolve(__dirname, 'game.html'),
+        },
       },
-    },
     esbuild: {
       target: 'esnext',
     },
