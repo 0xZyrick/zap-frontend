@@ -406,7 +406,7 @@
       <a href="#league">League</a>
       <a href="#modes">Modes</a>
     </nav>
-    <span class="magnetic"><a href="#play" data-enter-zap class="btn btn-primary btn-sm">Play now</a></span>
+    <span class="magnetic"><a href="/game" data-enter-zap class="btn btn-primary btn-sm">Play now</a></span>
   </div>
 </header>
 
@@ -578,10 +578,10 @@
 </footer>
 
 <script>
-  document.querySelectorAll('[data-enter-zap]').forEach((link) => {
+    document.querySelectorAll('[data-enter-zap]').forEach((link) => {
     link.addEventListener('click', (event) => {
       event.preventDefault();
-      window.parent.postMessage({ type: 'zap:enter-game' }, window.location.origin);
+      window.location.href = '/game';
     });
   });
 
