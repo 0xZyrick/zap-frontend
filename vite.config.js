@@ -24,6 +24,7 @@ export default defineConfig(({ mode }) => {
           game: path.resolve(__dirname, 'game.html'),
         },
       },
+    },
     esbuild: {
       target: 'esnext',
     },
